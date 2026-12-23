@@ -97,7 +97,8 @@ Configuration parameters (``config_insolation.json``):
   e.g. ``{"axis": [-1, 0, 0], "frame": "JUICE_SPACECRAFT", "observer": "JUICE",
   "edges": [0, 10, 30, 40, 90], "quantity": "mean_flux"}``. One map is written per angle
   range (only the samples in that range are used), all with the same colour scale, plus
-  ``*_sun_bins.json`` with the time spent in each range.
+  ``*_sun_bins.json`` with the time spent in each range and its periods (UTC start/end of
+  each continuous interval) and ``*_sun_angle.csv`` with the Sun angle at every sample.
 
 Outputs: ``*_insolation.ply`` and ``*.glb`` (model with per-face colours),
 ``*.npz`` (all values per face and the Sun geometry per sample),

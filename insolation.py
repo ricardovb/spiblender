@@ -257,6 +257,19 @@ def sun_angles(spice, times, axis, frame, observer, lt):
     return out
 
 
+def mask_intervals(mask, times, utc_times):
+    """
+    Contiguous runs of ``mask`` as (utc_first_sample, utc_last_sample, hours),
+    where hours is the time the samples of the run represent (trapezoidal weights).
+    """
+    w = trapezoid_weights(times)
+    out = []
+    idx = np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0]))
+    for a, b in zip(idx[::2], idx[1::2] - 1):
+        out.append((utc_times[a], utc_times[b], float(w[a:b + 1].sum() / 3600)))
+    return out
+
+
 def sample_times(spice, config):
     et0 = spice.utc2et(config['utc0'])
     etf = spice.utc2et(config['utcf'])
@@ -559,10 +572,17 @@ def run(config, base_dir='.'):
                       dirs_model[idx], flux[idx], eclipse[idx], dist_au[idx],
                       path(config['output']))
         summary.append({'range_deg': [lo, hi], 'hours': hours, 'samples': int(mask.sum()),
-                        'name': cfg['name']})
+                        'name': cfg['name'],
+                        'intervals': [{'start': a, 'end': b, 'hours': round(h, 3)}
+                                      for a, b, h in mask_intervals(mask, times, utc_times)]})
     with open(os.path.join(path(config['output']), name + '_sun_bins.json'), 'w') as f:
         json.dump({'axis': bins['axis'], 'frame': bins.get('frame', frame),
                    'quantity': quantity, 'vmax': vmax, 'bins': summary}, f, indent=2)
+    # Sun angle per sample, to plot the timeline
+    with open(os.path.join(path(config['output']), name + '_sun_angle.csv'), 'w') as f:
+        f.write('utc,sun_angle_deg\n')
+        for u, a in zip(utc_times, angles):
+            f.write('{},{:.3f}\n'.format(u, a))
     return results
 
 

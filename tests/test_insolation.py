@@ -130,3 +130,13 @@ def test_sample_weights_select_subset():
                                         progress=False)
     expected = 10.0 * np.clip(mesh.face_normals @ [-1, 0, 0], 0, None)
     np.testing.assert_allclose(res['mean_flux'], expected, atol=1e-12)
+
+
+def test_mask_intervals():
+    t = np.arange(8) * 600.0
+    utc = ['t{}'.format(i) for i in range(8)]
+    mask = np.array([1, 1, 0, 0, 1, 1, 1, 0], dtype=bool)
+    iv = insolation.mask_intervals(mask, t, utc)
+    # trapezoidal weights: 300 s at the ends, 600 s inside
+    assert [i[:2] for i in iv] == [('t0', 't1'), ('t4', 't6')]
+    np.testing.assert_allclose([i[2] for i in iv], [900 / 3600, 1800 / 3600])
