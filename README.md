@@ -49,6 +49,61 @@ The parameters to be specified in the configuration file are described hereafter
 - **lightfactor**: Float controlling the intensity of the illumination source
 - **output**: Path to the output directory where to save the render images
 
+Insolation maps
+---------------
+
+``insolation.py`` colours a 3D model according to how much sunlight each of
+its faces receives over a period of time, using the SPICE geometry of the
+specified meta-kernel. For every face and time sample it computes
+
+    flux = S0 / d_au^2 * max(0, n . s) * shadow * eclipse
+
+where ``n`` is the face normal and ``s`` the direction to the Sun in the
+model frame, ``shadow`` comes from ray casting against the model itself and
+any ``occluders`` (other parts of the spacecraft that move with their own
+frames, e.g. solar arrays or antennas), and ``eclipse`` is the visible
+fraction of the solar disc behind ``eclipse_bodies``. The flux is integrated
+in time (trapezoidal rule).
+
+The model can be an OBJ/PLY file (``models/``) or a SPICE DSK (type 2 plate
+model); for a DSK the frame and centre are taken from the file, so
+``target`` and ``target_frame`` can be omitted.
+
+    python insolation.py examples/juice_rwi_pc6.json
+    blender -b -P insolation_blender.py -- SIM/insolation/juice_rpwi_rwi_pc6_insolation.ply
+    python insolation_blender.py SIM/insolation/juice_rpwi_rwi_pc6_insolation.ply --zoom 7 --suffix _hub
+
+Configuration parameters (``config_insolation.json``):
+
+- **metakernel**: Path to the meta-kernel to load. **kernels** (optional): extra kernels.
+- **model**: OBJ/PLY/GLB file or DSK file (``.bds``).
+- **model_axes**: ``identity`` (default) or ``blender_y_up`` for an OBJ exported from Blender
+  with the default Y-up convention, or a 3x3 model-to-frame matrix. Not used with DSKs.
+- **target**, **target_frame**: SPICE body and frame of the model (taken from the DSK when omitted).
+- **utc0**, **utcf**: Start and end of the period. **step**: sampling step [s] (or **tsamples**).
+- **lt**: Aberration correction for the Sun position.
+- **eclipse_bodies**: Bodies that can hide the Sun (e.g. ``["JUPITER", "GANYMEDE"]``).
+- **self_shadowing**: Shadows cast by the model on itself (default ``true``).
+- **two_sided**: Light faces on whichever side faces the Sun. Use it for models
+  with inconsistent face winding (the script warns about it) and for thin sheets.
+- **occluders**: List of ``{"model": ..., "frame": ..., "center": ...}`` objects that cast
+  shadows on the model; frame and centre default to the DSK ones.
+- **solar_constant**: Solar flux at 1 AU [W/m2] (default 1361).
+- **quantity**: Value used for the colours: ``energy`` [MJ/m2], ``mean_flux`` [W/m2],
+  ``max_flux`` [W/m2] or ``sunlit_fraction``.
+- **colormap**, **vmin**, **vmax**, **log_scale**: Colour scale (matplotlib colour map).
+- **output**: Output directory.
+
+Outputs: ``*_insolation.ply`` and ``*.glb`` (model with per-face colours),
+``*.npz`` (all values per face and the Sun geometry per sample),
+``*_summary.json``, ``*_colorbar.png`` and ``*_preview.png``. ``insolation_blender.py``
+renders the coloured model with Cycles from the Sun, the opposite side and the side.
+
+Additional requirements: [trimesh](https://trimsh.org/) with
+[embreex](https://github.com/trimesh/embreex) (fast ray casting), matplotlib, spiceypy.
+Run the tests with ``python -m pytest tests``.
+
+
 Installation
 ------------
 
