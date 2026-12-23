@@ -103,7 +103,7 @@ def trapezoid_weights(times):
 
 
 def compute_insolation(mesh, times, sun_dirs, sun_flux, self_shadowing=True,
-                       two_sided=False, occluders=None, progress=True):
+                       two_sided=False, occluders=None, weights=None, progress=True):
     """
     Accumulate the solar energy received by every face of ``mesh``.
 
@@ -128,6 +128,9 @@ def compute_insolation(mesh, times, sun_dirs, sun_flux, self_shadowing=True,
         with other objects that can cast shadows on the model at sample
         ``k``, or None. Used for parts that move with respect to the model
         (e.g. the spacecraft bus seen from an instrument on a boom).
+    weights : (T,) array, optional
+        Integration weights [s]; default: trapezoidal rule on ``times``.
+        Samples with zero weight are skipped (used to select a subset).
 
     Returns
     -------
@@ -139,7 +142,7 @@ def compute_insolation(mesh, times, sun_dirs, sun_flux, self_shadowing=True,
     times = np.asarray(times, dtype=float)
     sun_dirs = np.asarray(sun_dirs, dtype=float)
     sun_flux = np.asarray(sun_flux, dtype=float)
-    weights = trapezoid_weights(times)
+    weights = trapezoid_weights(times) if weights is None else np.asarray(weights, float)
     duration = float(weights.sum())
 
     normals = mesh.face_normals
@@ -158,7 +161,7 @@ def compute_insolation(mesh, times, sun_dirs, sun_flux, self_shadowing=True,
     for k, (s, f, w) in enumerate(zip(sun_dirs, sun_flux, weights)):
         if progress and (k + 1) % max(1, len(times) // 10) == 0:
             print('  sample {}/{}'.format(k + 1, len(times)), flush=True)
-        if f <= 0.0:
+        if f <= 0.0 or w <= 0.0:
             continue
         cos = normals @ s
         if two_sided:
@@ -186,7 +189,7 @@ def compute_insolation(mesh, times, sun_dirs, sun_flux, self_shadowing=True,
         lit_time[lit] += w
         np.maximum.at(max_flux, lit, face_flux)
 
-    if duration > 0 and len(times) > 1:
+    if duration > 0 and np.count_nonzero(weights) > 1:
         mean_flux = energy / duration
         sunlit_fraction = lit_time / duration
     else:  # single epoch: instantaneous values
@@ -242,6 +245,16 @@ def sun_geometry(spice, times, target, target_frame, lt, eclipse_bodies=(),
         flux[k] = solar_constant / dist_au[k] ** 2 * visible
 
     return dirs, flux, eclipse, dist_au
+
+
+def sun_angles(spice, times, axis, frame, observer, lt):
+    """Angle [deg] between the Sun direction and ``axis`` (in ``frame``)."""
+    axis = np.asarray(axis, float) / np.linalg.norm(axis)
+    out = np.zeros(len(times))
+    for k, et in enumerate(times):
+        r = spice.spkpos('SUN', et, frame, lt, observer)[0]
+        out[k] = math.degrees(math.acos(np.clip(r @ axis / np.linalg.norm(r), -1, 1)))
+    return out
 
 
 def sample_times(spice, config):
@@ -500,15 +513,57 @@ def run(config, base_dir='.'):
         dirs_model = dirs @ M  # (M.T @ s) for each row
         print('Model {}: {} faces'.format(config['model'], len(mesh.faces)))
         check_orientation(mesh, config.get('two_sided', False))
-        result = compute_insolation(mesh, times, dirs_model, flux,
-                                    self_shadowing=config.get('self_shadowing', True),
-                                    two_sided=config.get('two_sided', False),
-                                    occluders=occ)
+        options = dict(self_shadowing=config.get('self_shadowing', True),
+                       two_sided=config.get('two_sided', False), occluders=occ)
+
+        bins = config.get('sun_angle_bins')
+        if not bins:
+            result = compute_insolation(mesh, times, dirs_model, flux, **options)
+        else:
+            angles = sun_angles(spice, times, bins['axis'], bins.get('frame', frame),
+                                bins.get('observer', target), lt)
+            base_w = trapezoid_weights(times)
+            edges = bins['edges']
+            results = []
+            for lo, hi in zip(edges[:-1], edges[1:]):
+                mask = (angles >= lo) & (angles < hi if hi < edges[-1] else angles <= hi)
+                hours = float((base_w * mask).sum() / 3600)
+                print('Sun angle {}-{} deg: {} samples, {:.1f} h'.format(lo, hi, int(mask.sum()), hours))
+                res = compute_insolation(mesh, times, dirs_model, flux,
+                                         weights=base_w * mask, **options) if mask.any() else None
+                results.append((lo, hi, mask, hours, res))
     finally:
         spice.kclear()
-    write_outputs(config, mesh, result, times, utc_times, dirs_model, flux,
-                  eclipse, dist_au, path(config['output']))
-    return result
+
+    if not bins:
+        write_outputs(config, mesh, result, times, utc_times, dirs_model, flux,
+                      eclipse, dist_au, path(config['output']))
+        return result
+
+    # one set of outputs per angle range, with a common colour scale
+    quantity = bins.get('quantity', 'mean_flux')
+    vmax = config.get('vmax')
+    if vmax is None:
+        vmax = max(float(r[quantity].max()) for *_, r in results if r is not None)
+    if quantity == 'energy':
+        vmax /= 1e6
+    name = config.get('name') or os.path.splitext(os.path.basename(config['model']))[0]
+    summary = []
+    for lo, hi, mask, hours, res in results:
+        if res is None:
+            continue
+        cfg = dict(config, name='{}_sun{:03d}-{:03d}'.format(name, int(lo), int(hi)),
+                   quantity=quantity, vmin=config.get('vmin', 0.0) or 0.0, vmax=vmax)
+        idx = np.flatnonzero(mask)
+        write_outputs(cfg, mesh, res, times[idx], [utc_times[i] for i in idx],
+                      dirs_model[idx], flux[idx], eclipse[idx], dist_au[idx],
+                      path(config['output']))
+        summary.append({'range_deg': [lo, hi], 'hours': hours, 'samples': int(mask.sum()),
+                        'name': cfg['name']})
+    with open(os.path.join(path(config['output']), name + '_sun_bins.json'), 'w') as f:
+        json.dump({'axis': bins['axis'], 'frame': bins.get('frame', frame),
+                   'quantity': quantity, 'vmax': vmax, 'bins': summary}, f, indent=2)
+    return results
 
 
 def write_outputs(config, mesh, result, times, utc_times, dirs_model, flux,

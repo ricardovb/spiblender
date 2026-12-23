@@ -1,0 +1,51 @@
+{
+  "name": "juice_rpwi_rwi_pc6",
+  "metakernel": "/path/to/JUICE/kernels/mk/juice_plan_local.tm",
+  "model": "/path/to/JUICE/kernels/dsk/juice_sc_rwi_v04.bds",
+  "utc0": "2027-02-08T03:18:00",
+  "utcf": "2027-02-22T00:00:00",
+  "step": 600,
+  "lt": "LT+S",
+  "self_shadowing": true,
+  "two_sided": true,
+  "occluders": [
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_bus_v07.bds"
+    },
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_mag_v06.bds"
+    },
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_sapy_v02.bds"
+    },
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_samy_v02.bds"
+    },
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_mga_dish_v04.bds"
+    },
+    {
+      "model": "/path/to/JUICE/kernels/dsk/juice_sc_mga_apm_v04.bds"
+    }
+  ],
+  "quantity": "energy",
+  "colormap": "inferno",
+  "output": "SIM/insolation/",
+  "sun_angle_bins": {
+    "axis": [
+      -1,
+      0,
+      0
+    ],
+    "frame": "JUICE_SPACECRAFT",
+    "observer": "JUICE",
+    "edges": [
+      0,
+      10,
+      30,
+      40,
+      90
+    ],
+    "quantity": "mean_flux"
+  }
+}

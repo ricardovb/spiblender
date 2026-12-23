@@ -93,6 +93,11 @@ Configuration parameters (``config_insolation.json``):
   ``max_flux`` [W/m2] or ``sunlit_fraction``.
 - **colormap**, **vmin**, **vmax**, **log_scale**: Colour scale (matplotlib colour map).
 - **output**: Output directory.
+- **sun_angle_bins** (optional): Split the period by the angle between the Sun and an axis,
+  e.g. ``{"axis": [-1, 0, 0], "frame": "JUICE_SPACECRAFT", "observer": "JUICE",
+  "edges": [0, 10, 30, 40, 90], "quantity": "mean_flux"}``. One map is written per angle
+  range (only the samples in that range are used), all with the same colour scale, plus
+  ``*_sun_bins.json`` with the time spent in each range.
 
 Outputs: ``*_insolation.ply`` and ``*.glb`` (model with per-face colours),
 ``*.npz`` (all values per face and the Sun geometry per sample),
@@ -100,7 +105,10 @@ Outputs: ``*_insolation.ply`` and ``*.glb`` (model with per-face colours),
 renders the coloured model with Cycles from the Sun, the opposite side and the side.
 
 Additional requirements: [trimesh](https://trimsh.org/) with
-[embreex](https://github.com/trimesh/embreex) (fast ray casting), matplotlib, spiceypy.
+[rtree](https://pypi.org/project/rtree/) and [embreex](https://github.com/trimesh/embreex)
+(ray casting), matplotlib, spiceypy (``pip install trimesh rtree embreex matplotlib spiceypy``).
+``insolation_blender.py`` also accepts ``--view-vector x,y,z`` to render several maps from
+the same point of view.
 Run the tests with ``python -m pytest tests``.
 
 

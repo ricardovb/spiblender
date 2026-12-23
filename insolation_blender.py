@@ -20,6 +20,7 @@ Options (after ``--`` when running inside Blender):
     --output DIR            output directory (default: next to the PLY)
     --zoom 1.0              zoom factor around the model centre (close-ups)
     --suffix TEXT           text added to the image names
+    --view-vector x,y,z     fixed direction for the sun/anti/side views
     --save-blend            also save the scene as a .blend file
 """
 
@@ -45,6 +46,9 @@ def parse_args():
     p.add_argument('--zoom', type=float, default=1.0,
                    help='zoom factor around the model centre (e.g. 5 for a close-up)')
     p.add_argument('--suffix', default='', help='text added to the image names')
+    p.add_argument('--view-vector', default=None,
+                   help='x,y,z: fixed direction used for the "sun"/"anti"/"side" views '
+                        '(e.g. to render several maps from the same point of view)')
     p.add_argument('--save-blend', action='store_true')
     return p.parse_args(argv)
 
@@ -152,6 +156,9 @@ def main():
     obj = import_model(ply)
     cam, center, radius = add_camera(scene, obj, args.zoom)
     sun = mean_sun_direction(ply)
+    if args.view_vector:
+        sun = np.array([float(x) for x in args.view_vector.split(',')])
+        sun /= np.linalg.norm(sun)
 
     for view in args.views.split(','):
         view = view.strip()

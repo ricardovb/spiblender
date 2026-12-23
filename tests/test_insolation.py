@@ -118,3 +118,15 @@ def test_moving_occluder():
     # lit only during the first half of the interval -> half the energy
     np.testing.assert_allclose(res['energy'][top], 100.0 * 5.0)
     np.testing.assert_allclose(res['sunlit_fraction'][top], 0.5)
+
+
+def test_sample_weights_select_subset():
+    # Sun from +X for the first half, from -X for the second; select only the second half
+    mesh = trimesh.creation.icosphere(subdivisions=2)
+    t = np.arange(5, dtype=float)
+    dirs = np.array([[1, 0, 0]] * 3 + [[-1, 0, 0]] * 2, dtype=float)
+    w = insolation.trapezoid_weights(t) * np.array([0, 0, 0, 1, 1])
+    res = insolation.compute_insolation(mesh, t, dirs, np.full(5, 10.0), weights=w,
+                                        progress=False)
+    expected = 10.0 * np.clip(mesh.face_normals @ [-1, 0, 0], 0, None)
+    np.testing.assert_allclose(res['mean_flux'], expected, atol=1e-12)
